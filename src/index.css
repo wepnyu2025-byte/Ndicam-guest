@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+:root {
+  --ember: #C8400F;
+  --flame: #F4511E;
+  --cocoa: #3A0F05;
+  --clay: #7A5A50;
+  --cream: #FFF7F2;
+  --white: #FFFFFF;
+  --line: #EEDDD4;
+  --ok: #1F7A4D;
+  --error: #B3261E;
+}
+
+@theme {
+  --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --color-ember: #C8400F;
+  --color-flame: #F4511E;
+  --color-cocoa: #3A0F05;
+  --color-clay: #7A5A50;
+  --color-cream: #FFF7F2;
+  --color-line: #EEDDD4;
+  --color-ok: #1F7A4D;
+  --color-err: #B3261E;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: "Poppins", ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0;
+    background-color: var(--cream);
+    color: var(--cocoa);
+    min-height: 100dvh;
+    margin: 0;
+  }
+
+  *,
+  *::before,
+  *::after {
+    letter-spacing: 0;
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  input:focus-visible,
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--ember);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

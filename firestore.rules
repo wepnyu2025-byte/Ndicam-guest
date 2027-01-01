@@ -1,0 +1,169 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Only the verified organiser Google account may read the guest list, check guests in, or delete records.
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'wepnyu2025@gmail.com';
+    }
+
+    function isValidGuestCode(code) {
+      return code is string
+        && code.size() == 8
+        && code.matches('^NDC-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$');
+    }
+
+    function isValidPhoneKey(phoneKey) {
+      return phoneKey is string
+        && phoneKey.size() >= 8
+        && phoneKey.size() <= 15
+        && phoneKey.matches('^[0-9]{8,15}$');
+    }
+
+    function isValidGuestFields(data) {
+      return data.code is string
+        && data.code.size() == 8
+        && data.code.matches('^NDC-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$')
+        && data.name is string
+        && data.name.size() >= 2
+        && data.name.size() <= 100
+        && data.age is string
+        && data.age.size() <= 10
+        && data.age in ['18-24', '25-34', '35-44', '45+']
+        && data.gender is string
+        && data.gender.size() <= 10
+        && data.gender in ['Male', 'Female']
+        && data.phone is string
+        && data.phone.size() >= 9
+        && data.phone.size() <= 16
+        && data.phone.matches('^\\+[0-9]{8,15}$')
+        && data.phoneKey is string
+        && data.phoneKey.size() >= 8
+        && data.phoneKey.size() <= 15
+        && data.phoneKey.matches('^[0-9]{8,15}$')
+        && data.phone == '+' + data.phoneKey
+        && data.email is string
+        && data.email.size() <= 120
+        && (data.email == '' || data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$'))
+        && data.entryConsent is bool
+        && data.entryConsent == true
+        && data.marketingConsent is bool
+        && data.language is string
+        && data.language.size() == 2
+        && data.language in ['en', 'fr']
+        && data.status is string
+        && data.status.size() <= 12
+        && data.status in ['registered', 'entered']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidGuestCreate(data, code) {
+      return data.keys().hasAll([
+          'code', 'name', 'age', 'gender', 'phone', 'phoneKey',
+          'email', 'entryConsent', 'marketingConsent', 'language',
+          'status', 'createdAt', 'enteredAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'name', 'age', 'gender', 'phone', 'phoneKey',
+          'email', 'entryConsent', 'marketingConsent', 'language',
+          'status', 'createdAt', 'enteredAt'
+        ])
+        && isValidGuestFields(data)
+        && data.code == code
+        && data.status == 'registered'
+        && data.enteredAt == null
+        && data.createdAt == request.time;
+    }
+
+    function isValidGuestCheckIn(data) {
+      return isValidGuestFields(data)
+        && data.enteredAt is timestamp
+        && data.enteredAt == request.time
+        && data.status == 'entered'
+        && existing().status == 'registered'
+        && existing().enteredAt == null
+        && data.code == existing().code
+        && data.name == existing().name
+        && data.age == existing().age
+        && data.gender == existing().gender
+        && data.phone == existing().phone
+        && data.phoneKey == existing().phoneKey
+        && data.email == existing().email
+        && data.entryConsent == existing().entryConsent
+        && data.marketingConsent == existing().marketingConsent
+        && data.language == existing().language
+        && data.createdAt == existing().createdAt
+        && data.diff(existing()).affectedKeys().hasOnly(['status', 'enteredAt']);
+    }
+
+    function isValidPhoneIndexCreate(data, phoneKey) {
+      return data.keys().hasAll(['code', 'phone', 'createdAt'])
+        && data.keys().hasOnly(['code', 'phone', 'createdAt'])
+        && isValidGuestCode(data.code)
+        && data.phone is string
+        && data.phone.size() >= 9
+        && data.phone.size() <= 16
+        && data.phone.matches('^\\+[0-9]{8,15}$')
+        && data.phone == '+' + phoneKey
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    match /guests/{code} {
+      // Only the verified organiser Google account may read or list guest PII.
+      allow get: if isAdmin() && isValidGuestCode(code);
+      allow list: if isAdmin();
+
+      // Guests may register without signing in, atomically paired with a brand-new phoneIndex lock.
+      allow create: if isValidGuestCode(code)
+        && isValidGuestCreate(incoming(), code)
+        && !exists(/databases/$(database)/documents/guests/$(code))
+        && !exists(/databases/$(database)/documents/phoneIndex/$(incoming().phoneKey))
+        && existsAfter(/databases/$(database)/documents/phoneIndex/$(incoming().phoneKey))
+        && getAfter(/databases/$(database)/documents/phoneIndex/$(incoming().phoneKey)).data.code == code;
+
+      // Only the verified organiser Google account may mark a registered guest as entered (once).
+      allow update: if isAdmin()
+        && isValidGuestCode(code)
+        && isValidGuestCheckIn(incoming());
+
+      allow delete: if isAdmin() && isValidGuestCode(code);
+    }
+
+    match /phoneIndex/{phoneKey} {
+      // Only the verified organiser Google account may inspect or delete phone uniqueness locks.
+      allow get: if isAdmin() && isValidPhoneKey(phoneKey);
+      allow list: if isAdmin();
+
+      // Unauthenticated create allowed strictly once per phone number, atomically paired with /guests/{code}.
+      allow create: if isValidPhoneKey(phoneKey)
+        && isValidPhoneIndexCreate(incoming(), phoneKey)
+        && !exists(/databases/$(database)/documents/phoneIndex/$(phoneKey))
+        && !exists(/databases/$(database)/documents/guests/$(incoming().code))
+        && existsAfter(/databases/$(database)/documents/guests/$(incoming().code))
+        && getAfter(/databases/$(database)/documents/guests/$(incoming().code)).data.phoneKey == phoneKey;
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidPhoneKey(phoneKey);
+    }
+  }
+}

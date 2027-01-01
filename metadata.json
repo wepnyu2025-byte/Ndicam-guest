@@ -1,0 +1,6 @@
+{
+  "name": "App Boilerplate",
+  "description": "ILE Festival presents Ndicam Group — guest event registration, entry pass, and staff gate check-in.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

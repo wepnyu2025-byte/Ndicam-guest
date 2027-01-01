@@ -1,0 +1,137 @@
+{
+  "entities": {
+    "Guest": {
+      "title": "Guest",
+      "description": "Event registration record for a guest attending Ndicam Group.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Unique access code assigned to the guest.",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^NDC-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Guest full name.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "age": {
+          "type": "string",
+          "description": "Guest age range bracket.",
+          "enum": ["18-24", "25-34", "35-44", "45+"],
+          "maxLength": 10
+        },
+        "gender": {
+          "type": "string",
+          "description": "Guest gender.",
+          "enum": ["Male", "Female"],
+          "maxLength": 10
+        },
+        "phone": {
+          "type": "string",
+          "description": "Normalized international WhatsApp phone number.",
+          "minLength": 9,
+          "maxLength": 16,
+          "pattern": "^\\+[0-9]{8,15}$"
+        },
+        "phoneKey": {
+          "type": "string",
+          "description": "Digits-only key matching phone without leading plus sign.",
+          "minLength": 8,
+          "maxLength": 15,
+          "pattern": "^[0-9]{8,15}$"
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional guest email address (empty string when omitted).",
+          "maxLength": 120
+        },
+        "entryConsent": {
+          "type": "boolean",
+          "description": "Required consent confirming Ndicam Group may store details for entry."
+        },
+        "marketingConsent": {
+          "type": "boolean",
+          "description": "Optional consent for future event and product updates."
+        },
+        "language": {
+          "type": "string",
+          "description": "Preferred UI language used during registration.",
+          "enum": ["en", "fr"],
+          "maxLength": 2
+        },
+        "status": {
+          "type": "string",
+          "description": "Check-in state of the pass.",
+          "enum": ["registered", "entered"],
+          "maxLength": 12
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the guest registered."
+        },
+        "enteredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the guest checked in at the gate, or null before check-in."
+        }
+      },
+      "required": [
+        "code",
+        "name",
+        "age",
+        "gender",
+        "phone",
+        "phoneKey",
+        "email",
+        "entryConsent",
+        "marketingConsent",
+        "language",
+        "status",
+        "createdAt",
+        "enteredAt"
+      ]
+    },
+    "PhoneIndex": {
+      "title": "PhoneIndex",
+      "description": "Uniqueness lock document keyed by normalized phone digits preventing duplicate registrations.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Guest access code linked to this phone number.",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^NDC-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$"
+        },
+        "phone": {
+          "type": "string",
+          "description": "Normalized international phone number.",
+          "minLength": 9,
+          "maxLength": 16,
+          "pattern": "^\\+[0-9]{8,15}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when this phone lock was created."
+        }
+      },
+      "required": ["code", "phone", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/guests/{code}": {
+      "schema": { "$ref": "#/entities/Guest" },
+      "description": "Registered guest passes keyed by unique NDC-XXXX access code. Unauthenticated create only (atomically paired with phoneIndex). Read/list/update/delete strictly restricted to the verified organiser Google account."
+    },
+    "/phoneIndex/{phoneKey}": {
+      "schema": { "$ref": "#/entities/PhoneIndex" },
+      "description": "Phone uniqueness lock records keyed by normalized phone digits. Unauthenticated create only when not already present (atomically paired with guests). Read/list/delete strictly restricted to the verified organiser Google account. Updates forbidden."
+    }
+  }
+}
